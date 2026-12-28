@@ -1,7 +1,7 @@
-// Funciona sin conexión y se actualiza sola al abrirla o al volver a ella
-{const V="c4352f848809";navigator.storage?.persist?.().catch(()=>{});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
-let n=0;const mira=async()=>{if(document.hidden||Date.now()-n<20000)return;n=Date.now();try{const r=await fetch('version.json',{cache:'no-store'}),{v}=await r.json();if(!v||v===V)return;
-  if(document.querySelector('dialog[open]')){n=0;setTimeout(mira,30000);return}
-  const k='recarga';if(sessionStorage.getItem(k)===v)return;sessionStorage.setItem(k,v);location.reload()}catch{}};
-document.addEventListener('visibilitychange',mira);addEventListener('load',()=>setTimeout(mira,1500))}
+// Abre al instante desde la copia del móvil; busca versión nueva por detrás. Versión 84e3bdcb9857
+if('serviceWorker'in navigator){const W=navigator.serviceWorker,habia=!!W.controller;navigator.storage?.persist?.().catch(()=>{});
+let reg,nueva=false,tocada=false,n=Date.now();const aplica=()=>{if(nueva&&!document.querySelector('dialog[open]')&&(document.hidden||!tocada)){nueva=false;location.reload()}};
+addEventListener('pointerdown',()=>tocada=true,true);
+if(habia)W.addEventListener('controllerchange',()=>{nueva=true;aplica()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)aplica();else{tocada=false;aplica();if(reg&&Date.now()-n>20000){n=Date.now();reg.update().catch(()=>{})}}});
+addEventListener('load',()=>setTimeout(()=>W.register('sw.js',{updateViaCache:'none'}).then(r=>{reg=r;if(habia)return r.update()}).catch(()=>{}),400))}

@@ -39,7 +39,7 @@ async function push(id){ // una escritura a la vez por documento
   if(!col||!ready)return;if(busy[id]){busy[id]=2;return}busy[id]=1;
   try{await col.doc(id).set(JSON.parse(JSON.stringify(id==='ajustes'?S.set:S.days[id])))}catch(e){toast('Guardado solo en este dispositivo. Se subirá al volver a abrir la app.')}
   const again=busy[id]===2;delete busy[id];if(again)push(id)}
-const save=id=>{(id==='ajustes'?S.set:S.days[id]).u=Date.now();keep();push(id)};
+const save=id=>{(id==='ajustes'?S.set:S.days[id]).u=Date.now();keep();push(id);if(!window.claude?.use)ghPronto()};
 const day=k=>S.days[k]??={meals:{},u:0};
 const meals=k=>S.days[k]?.meals||{};
 const time=i=>S.set.times?.[i]||SLOT[i][2];
@@ -204,7 +204,35 @@ let wt=[];function initW(){document.querySelectorAll('.wl').forEach(w=>{const j=
   w.addEventListener('keydown',e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();w.scrollBy({top:44*d})}})})}
 
 /* ---------- ajustes ---------- */
-function openCfg(){U.open=U.ed=null;sheet.innerHTML=head('Ajustes','Hora de cada comida')+`<div class="bd">${SLOT.map((s,i)=>`<label class="row sp" style="padding:8px 0"><span>${EMO[i]} ${s[1]}</span><input class="fld" style="width:130px" type="time" id="tm${i}" data-t="${i}" value="${time(i)}"></label>`).join('')}<button class="b full" style="margin-top:20px" data-a="pdf">Descargar menú en PDF</button>${ready?'':'<p class="dim sm" style="margin-top:18px">Guardado solo en este dispositivo.</p>'}</div>`;sheet.showModal();cargaPDF().catch(()=>{})}
+/* ---------- copia en GitHub ---------- */
+const GH={repo:'polocallaghan/mi-menu-datos',file:'registro.json',k:'menu-gh',st:'',t:0};try{GH.key=localStorage.getItem(GH.k)||''}catch{}
+const ghCfg=()=>`<div style="margin-top:22px">${GH.key?`<p class="sm" style="margin:0" id="gh-st">${GH.st||'Conectando con GitHub…'}</p><button class="b full" style="margin-top:10px" data-a="ghoff">Desconectar GitHub</button>`:`<b>Guardar mis días en GitHub</b><input class="fld" style="width:100%;margin-top:10px" type="password" id="gh-key" placeholder="Pega aquí tu clave" aria-label="Clave de GitHub" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b pri full" style="margin-top:10px" data-a="ghon">Conectar</button><p class="dim sm" id="gh-st" style="margin:10px 0 0">${GH.st||'Ahora se guarda solo en este dispositivo.'}</p>`}</div>`;
+const ghSay=t=>{GH.st=t;const e=$('#gh-st');if(e)e.textContent=t};
+const ghFetch=(p,o={})=>fetch('https://api.github.com/repos/'+GH.repo+p,{...o,cache:'no-store',headers:{Authorization:'Bearer '+GH.key,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...o.headers}});
+const ghErr=(m,c)=>Object.assign(Error(m),{c});
+async function ghLee(){const r=await ghFetch('/contents/'+GH.file);if(r.status===401)throw ghErr('La clave no vale o ha caducado.',401);
+  if(r.status===404){const q=await ghFetch('');if(q.status===401)throw ghErr('La clave no vale o ha caducado.',401);if(!q.ok)throw ghErr('La clave no da acceso a mi-menu-datos.',404);if(!(await q.json()).private)throw ghErr('El repositorio mi-menu-datos tiene que ser privado.',1);return{d:{days:{},set:{u:0}}}}
+  if(!r.ok)throw ghErr('GitHub no responde ahora.',r.status);const j=await r.json();let t;
+  if(j.content)t=new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));else{const w=await ghFetch('/contents/'+GH.file,{headers:{Accept:'application/vnd.github.raw+json'}});if(!w.ok)throw ghErr('GitHub no responde ahora.',w.status);t=await w.text()}
+  const d=JSON.parse(t);return{sha:j.sha,d:{days:d.days||{},set:d.set||{u:0}}}}
+// Une lo de GitHub con lo del móvil: de cada día gana lo último que se guardó. Devuelve si el móvil tiene algo más nuevo
+function ghUne(d){let ch=false,mas=false;for(const k in d.days)if((d.days[k].u||0)>(S.days[k]?.u||0)){S.days[k]=d.days[k];ch=true}
+  for(const k in S.days)if((S.days[k].u||0)>(d.days[k]?.u||0))mas=true;if((d.set.u||0)>(S.set.u||0)){S.set=d.set;ch=true}else if((S.set.u||0)>(d.set.u||0))mas=true;
+  if(ch){keep();if(U.tab==='compra')app.innerHTML='';render()}return mas}
+async function ghSync(){if(!GH.key)return;if(GH.run){GH.otra=true;return}GH.run=true;clearTimeout(GH.t);
+  try{for(let i=0;;i++){GH.otra=false;const{sha,d}=await ghLee();if(ghUne(d)){const by=new TextEncoder().encode(JSON.stringify({days:S.days,set:S.set},null,1));let b='';for(let q=0;q<by.length;q+=8192)b+=String.fromCharCode(...by.subarray(q,q+8192));
+        const r=await ghFetch('/contents/'+GH.file,{method:'PUT',body:JSON.stringify({message:'Registro '+today(),content:btoa(b),...(sha?{sha}:{})})});
+        if((r.status===409||r.status===422)&&i<4){await new Promise(z=>setTimeout(z,400*(i+1)));continue}
+        if(r.status===403||r.status===404)throw ghErr('La clave no tiene permiso para escribir.',403);if(!r.ok)throw ghErr('GitHub no responde ahora.',r.status)}
+      if(!GH.otra)break}
+    GH.mal=0;ghSay('✓ Tus días se guardan en GitHub')}
+  catch(e){ghSay(e.c?e.message:'Sin conexión. Se guardará en GitHub al volver.');if([401,403,404,1].includes(e.c)&&!GH.mal){GH.mal=1;toast('No se guarda en GitHub. Mira Ajustes.')}
+    if(!e.c||e.c>=429)GH.t=setTimeout(ghSync,30000)}finally{GH.run=false}}
+const ghPronto=()=>{if(!GH.key)return;clearTimeout(GH.t);GH.t=setTimeout(ghSync,1500)};
+if(!window.claude?.use){document.addEventListener('visibilitychange',()=>ghSync());addEventListener('online',()=>ghSync());setTimeout(ghSync,600)}
+async function ghOn(){const k=$('#gh-key').value.trim();if(!k)return;GH.key=k;ghSay('Conectando…');await ghSync();if(!GH.st.startsWith('✓')){GH.key='';clearTimeout(GH.t);return}try{localStorage.setItem(GH.k,k)}catch{}shut(sheet);toast('GitHub conectado')}
+const openCfgR=()=>{sheet.close();openCfg()};
+function openCfg(){U.open=U.ed=null;sheet.innerHTML=head('Ajustes','Hora de cada comida')+`<div class="bd">${SLOT.map((s,i)=>`<label class="row sp" style="padding:8px 0"><span>${EMO[i]} ${s[1]}</span><input class="fld" style="width:130px" type="time" id="tm${i}" data-t="${i}" value="${time(i)}"></label>`).join('')}<button class="b full" style="margin-top:20px" data-a="pdf">Descargar menú en PDF</button>${window.claude?.use?(ready?'':'<p class="dim sm" style="margin-top:18px">Guardado solo en este dispositivo.</p>'):ghCfg()}</div>`;sheet.showModal();cargaPDF().catch(()=>{})}
 /* ---------- menú en PDF ---------- */
 let pdfOk=null;const script=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.append(s)});
 const cargaPDF=()=>pdfOk??=Promise.all(['pdf/jspdf.min.js','pdf/fuentes.js','pdf/menu-pdf.js'].map(script)).catch(e=>{pdfOk=null;throw e});
@@ -240,7 +268,7 @@ function render(){for(const t of['dia','compra']){const b=$('#t-'+t);if(U.tab===
     if(!(last.v.mid==null&&!newTab))pop(app.querySelector('.ok1'),.2,{delay:250,fill:'backwards'});
     last={tab:'dia',date:k,st,v:vals(app)}}
   else{if(!$('#buy')){app.innerHTML=vCompra();initW()}drawBuy();if(newTab)rise(app.querySelectorAll('.wh,.buy'),22);last.tab='compra'}}
-const A={tab(x){U.tab=x;render();scrollTo(0,0)},date(x){U.date=x;render()},go(x){U.date=add(U.date,+x);render()},meal:x=>openMeal(+x),ok:x=>ok(+x),edit:x=>openEd(x==='ext'?x:+x),cfg:openCfg,pdf:bajaPDF,close:()=>shut(sheet),pclose:()=>shut(pick),
+const A={tab(x){U.tab=x;render();scrollTo(0,0)},date(x){U.date=x;render()},go(x){U.date=add(U.date,+x);render()},meal:x=>openMeal(+x),ok:x=>ok(+x),edit:x=>openEd(x==='ext'?x:+x),cfg:openCfg,ghon:()=>ghOn(),ghoff(){GH.key=GH.st='';clearTimeout(GH.t);try{localStorage.removeItem(GH.k)}catch{}openCfgR()},pdf:bajaPDF,close:()=>shut(sheet),pclose:()=>shut(pick),
   orig(x){const s=U.open.k+SLOT[U.open.i][0],o=x==='1';if(!!U.orig[s]===o)return;U.orig[s]=o;const b=sheet.querySelector('.bd').scrollTop,v=vals(sheet);drawMeal();sheet.querySelector('.bd').scrollTop=b;play(sheet,v);
     an(sheet.querySelector('.sl'),[{transform:`translateX(${o?0:100}%)`},{transform:`translateX(${o?100:0}%)`}],{duration:280});sheet.querySelectorAll('.ing .x').forEach((e,j)=>pop(e,.7,{delay:j*40}));render()},
   clear(x){setMeal(U.open.k,SLOT[x][0],null,'Registro borrado')},skip(x){const k=U.ed?.k||(sheet.open&&U.open?.k)||U.date,i=+(x??U.ed.x);setMeal(k,SLOT[i][0],salto(k,SLOT[i][0]),SLOT[i][1]+': saltada')},noskip(x){unskip(U.open.k,+x)},revert(x){const{k}=U.open,[s,n]=SLOT[x];U.orig[k+s]=true;setMeal(k,s,null,n+': menú original')},
@@ -294,7 +322,7 @@ for(const d of[sheet,pick]){d.addEventListener('cancel',e=>{if(e.target!==d)retu
 addEventListener('resize',pillTo);
 let shown=today(),sig='';setInterval(()=>{const t=today();if(t!==shown){if(U.date===shown)U.date=t;shown=t}const s=t+nowI(t)+SLOT.map((_,j)=>nowM()<mins(time(j))+120);if(s!==sig){sig=s;if(U.tab==='dia')render()}},15000);
 
-const start=d=>{if(d?.tab){U.tab=d.tab;U.date=d.date;U.orig=d.orig||{}}render();if(d?.ed){U.ed=d.ed;drawEd();sheet.showModal()}};
+const start=d=>{if(d?.tab){U.tab=d.tab;U.date=d.date;U.orig=d.orig||{}}render();const sp=$('#splash');if(sp)requestAnimationFrame(()=>{sp.classList.add('fuera');dispatchEvent(new Event('lista'));setTimeout(()=>sp.remove(),260)});if(d?.ed){U.ed=d.ed;drawEd();sheet.showModal()}};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({tab:U.tab,date:U.date===today()?undefined:U.date,orig:U.orig,ed:U.ed}));
 const boot=d=>start(d&&{...d,date:d.date||today()});if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 

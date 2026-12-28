@@ -5,7 +5,7 @@ const nf=new Intl.NumberFormat('es-ES',{maximumFractionDigits:0,useGrouping:'alw
 // Piezas enteras (o medias) de un alimento; null si se mide en gramos
 const pcs=it=>{const w=!it.m&&PIECE[it.f];if(!w||!it.g)return null;const n=it.g/w;return Math.abs(n*2-Math.round(n*2))<.02?Math.round(n*2)/2:null};
 const qty=it=>{const n=pcs(it);return n==null?gr(it.g):String(n).replace('.5',n<1?'½':' ½').replace(/^0/,'')+' '+(n<=1?FOODS[it.f].un:pl(2,FOODS[it.f].un).slice(2))};
-const gr=g=>(g<10?String(Math.round(g*10)/10).replace('.',','):n0(g))+' g';
+const gr=g=>{const d=Math.round(g*10)/10;return(d<1000?String(d).replace('.',','):n0(g))+' g'};
 const svg=(d,v=24)=>`<svg viewBox="0 0 ${v} ${v}" aria-hidden="true">${d}</svg>`;
 const X=svg('<path d="M6 6l12 12M18 6L6 18"/>'),TICK=svg('<path pathLength="1" d="M5 12.500l4.500 4.500L19 7.500"/>'),CAM=svg('<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/>');
 
@@ -87,10 +87,10 @@ function adapt(k,i){
   const got=mac(flat(out));return{ds:out,chg,why,diff,left:T[0]-got[0]}}
 
 /* ---------- estado de pantalla ---------- */
-const U={tab:'dia',date:today(),orig:{},ed:null,open:null};let sample=null,imgLim=null,ai=null,undo=null,tt;
+const U={tab:'dia',date:today(),ed:null,open:null};let sample=null,imgLim=null,ai=null,undo=null,tt;
 const tEl=$('#toast');
 function toast(t,u){const e=tEl;undo=u||null;e.innerHTML=`<span>${esc(t)}</span>${u?'<button data-a="undo">Deshacer</button>':''}`;e.hidden=false;clearTimeout(tt);tt=setTimeout(hideT,u?7000:4500);
-  if(sheet.open)sheet.append(e);else document.body.append(e);an(e,[{opacity:0,transform:'translateY(24px) scale(.96)'},{opacity:1,transform:'none'}],{easing:SPR})}
+  const pie=sheet.open&&sheet.querySelector('.ft');e.style.bottom=pie?pie.offsetHeight+10+'px':'';if(sheet.open)sheet.append(e);else document.body.append(e);an(e,[{opacity:0,transform:'translateY(24px) scale(.96)'},{opacity:1,transform:'none'}],{easing:SPR})}
 function hideT(){const x=an(tEl,[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(16px)'}],{duration:180});if(x)x.onfinish=()=>tEl.hidden=true;else tEl.hidden=true}
 const ST={ok:['Cumplida','--ok'],log:['Registrada a mano','--log'],skip:['Saltada','--skip']};
 const EMO=['🍳','🍌','🥗','🍓','🌙'];
@@ -102,7 +102,7 @@ function summary(e,p){const q=e[0]/p[0],d=p[0]-e[0],[x,t,pre]=q<.97?[d,'por come
   return`<div class="card"><div class="sumr"><div><b class="r" data-k="obj" data-to="${Math.round(p[0])}">${n0(p[0])}</b><span>Objetivo</span></div><div class="arc"><svg viewBox="0 0 148 122" aria-hidden="true"><path d="${A}" stroke="var(--soft)" stroke-width="9"/><path data-k="arc" data-arc data-to="${Math.min(100,q*100).toFixed(1)}" d="${A}" pathLength="100" stroke="var(--${q>1.1?'skip':'ok'})" stroke-width="9" stroke-dasharray="${Math.min(100,q*100).toFixed(1)} 200" ${q>0?'':'opacity="0"'}/></svg><p>${pre==null?`<b class="r ok1">${x}</b>`:`<b class="r" data-k="mid" data-pre="${pre}" data-to="${Math.round(x)}">${pre+n0(x)}</b>`}<span>${t}</span></p></div><div><b class="r" data-k="eat" data-to="${Math.round(e[0])}">${n0(e[0])}</b><span>Consumido</span></div></div>${m3(e,p)}</div>`}
 const nowI=k=>k!==today()?-1:SLOT.findIndex(([s],j)=>!meals(k)[s]&&nowM()>=mins(time(j))&&nowM()<mins(time(j))+60);
 const ICO={ok:TICK,log:svg('<path d="M5 19l1-4L16 5l3 3L9 18z"/>'),skip:svg('<path pathLength="1" d="M7 7l10 10M17 7L7 17"/>')};
-function mealRow(k,i){const[s,n]=SLOT[i],m=meals(k)[s],ad=m?null:adapt(k,i),o=U.orig[k+s],ds=ad&&!o?ad.ds:plan(pd(k),i),kc=mac(m?m.items:flat(ds))[0],fut=k>today(),now=nowI(k)===i;
+function mealRow(k,i){const[s,n]=SLOT[i],m=meals(k)[s],ad=m?null:adapt(k,i),o=isO(k,s),ds=ad&&!o?ad.ds:plan(pd(k),i),kc=mac(m?m.items:flat(ds))[0],fut=k>today(),now=nowI(k)===i;
   const names=m?.s==='log'?m.items.map(x=>food(x).n):m?.s==='skip'?plan(pd(k),i).map(x=>x.n):(m?.ds||ds).map(x=>x.id||/^\d/.test(x.n)&&(x.items[0].o==null||x.items[0].o===x.items[0].g)?x.n:`${x.n}, ${gr(x.items[0].g)}`);
   const sub=m?(m.s==='ok'?`${n0(kc)} kcal`:m.s==='skip'?'Saltada':`Editada · ${n0(kc)} kcal`):`${time(i)} · ${n0(kc)} kcal`;
   const tag=now?'<span style="color:var(--ok);font-weight:600"><i class="dot"></i>Ahora · </span>':'';
@@ -125,13 +125,13 @@ function versus(items,pl){const P={},E={},own=[];for(const x of flat(pl))P[x.f]=
   return(ate.length?dishH({n:'Lo que comiste',items:ate,ate:1})+(miss?`<article class="dish"><h3>Lo que no comiste</h3>${miss}</article>`:''):`<article class="dish"><h3>No comiste nada</h3>${miss}</article>`)+(pl.some(d=>d.id)?`<details class="rec"><summary>Ver receta original</summary><div class="mini">${pl.map(dishH).join('')}</div></details>`:'')}
 function head(t,sub,extra=''){return`<div class="top"><div class="row sp"><h2 id="sh-t">${t}</h2><button class="ic" data-a="close" aria-label="Cerrar">${X}</button></div><p>${sub}</p>${extra}</div>`}
 function openMeal(i){U.open={k:U.date,i};U.ed=null;drawMeal();if(!sheet.open)sheet.showModal();sheet.querySelector('.bd').scrollTop=0}
-function drawMeal(){const{k,i}=U.open,[s,n]=SLOT[i],m=meals(k)[s],ad=m?null:adapt(k,i),o=U.orig[k+s],pl=plan(pd(k),i);
+function drawMeal(){const{k,i}=U.open,[s,n]=SLOT[i],m=meals(k)[s],ad=m?null:adapt(k,i),o=isO(k,s),pl=plan(pd(k),i);
   const showA=ad&&!o,ds=showA?ad.ds:m?.s==='ok'&&m.ds?m.ds.map(x=>({...x,id:DISH[x.id]?x.id:undefined})):pl,tot=mac(m?m.items:flat(ds));
   let b='';
-  if(ad){b+=`<div class="seg2"><i class="sl${o?' r1':''}"></i><button data-a="orig" data-x="0" aria-pressed="${!o}">Adaptada</button><button data-a="orig" data-x="1" aria-pressed="${!!o}">Mostrar original</button></div>`;}
+  if(ad){b+=`<div class="seg2"><i class="sl${o?' r1':''}"></i><button data-a="orig" data-x="0" aria-pressed="${!o}">Adaptada</button><button data-a="orig" data-x="1" aria-pressed="${!!o}">Original</button></div>`;}
   if(m&&m.s!=='ok')b+=versus(m.items,pl);
   else b+=ds.map(dishH).join('');
-  const ft=m?`<button class="b" data-a="${m.s==='log'?'revert':m.s==='skip'?'noskip':'clear'}" data-x="${i}">${m.s==='log'?'Menú original':m.s==='skip'?(m.p?'Recuperar editada':'No saltar'):'Borrar registro'}</button><button class="b pri" data-a="edit" data-x="${i}">Editar</button>`:k>today()?'':`<button class="b ok" data-a="ok" data-x="${i}">Cumplida</button><button class="b" data-a="skip" data-x="${i}">Saltada</button><button class="b txt" data-a="edit" data-x="${i}">Editar</button>`;
+  const ft=m?`<button class="b" data-a="${m.s==='log'?'revert':m.s==='skip'?'noskip':'clear'}" data-x="${i}">${m.s==='log'?'Original':m.s==='skip'?(m.p?'Recuperar editada':'No saltar'):'Borrar registro'}</button><button class="b pri" data-a="edit" data-x="${i}">Editar</button>`:k>today()?'':`<button class="b ok" data-a="ok" data-x="${i}">Cumplida</button><button class="b" data-a="skip" data-x="${i}">Saltada</button><button class="b txt" data-a="edit" data-x="${i}">Editar</button>`;
   sheet.innerHTML=head(EMO[i]+' '+n,`${DOW[dow(k)]}, ${time(i)}${m?'. '+ST[m.s][0]:''}`)+`<div class="bd"><div class="mh">${totals(tot,planM(pd(k),i))}</div>${b}</div>${ft?`<div class="ft">${ft}</div>`:''}`}
 
 /* ---------- registrar a mano ---------- */
@@ -144,9 +144,11 @@ function drawEd(){const e=U.ed,n=e.x==='ext'?'Fuera del plan':SLOT[e.x][1];
   <div id="ed-l"></div><button class="b full" style="margin-top:14px" data-a="add">Añadir alimento o plato</button>
   <div class="chips">${[[.5,'× ½'],[.75,'× ¾'],[1.25,'× 1¼']].map(([v,t])=>`<button class="b" data-a="mul" data-x="${v}">${t}</button>`).join('')}<button class="b txt" data-a="empty">Vaciar</button></div></div>
   <div class="ft"><button class="b pri" data-a="saveEd">Guardar</button></div>`;drawL();drawAi()}
-const inP=it=>it.z??=pcs(it)!=null;const edV=it=>Math.round((inP(it)?it.g/PIECE[it.f]:it.g)*10)/10;
-function drawL(){const l=$('#ed-l');if(!l)return;l.innerHTML=U.ed.items.map((it,j)=>`<div class="ed"><span>${esc(food(it).n)}<br><small class="dim" id="ek${j}">${ekT(it)}</small></span><span class="stp"><button data-a="step" data-x="${j},-1" aria-label="Menos">−</button><input id="eg${j}" data-g="${j}" type="number" inputmode="decimal" min="0" value="${edV(it)}" aria-label="${inP(it)?"Piezas":"Gramos"} de ${esc(food(it).n)}"><button data-a="step" data-x="${j},1" aria-label="Más">+</button></span><button class="ic" style="width:40px" data-a="del" data-x="${j}" aria-label="Quitar ${esc(food(it).n)}">${X}</button></div>`).join('')||'<p class="dim" style="padding:18px 0">Todavía no hay alimentos. Añade el primero.</p>';edT()}
-const ekT=it=>`${inP(it)?'por unidades':'gramos'} · ${n0(mac([it])[0])} kcal`;
+const inP=it=>it.z??=pcs(it)!=null;const edV=it=>String(Math.round((inP(it)?it.g/PIECE[it.f]:it.g)*100)/100).replace('.',',');
+const edW=e=>{e.style.width=Math.max(1,e.value.length)+.4+'ch'},edPon=(j,it)=>{const e=$('#eg'+j);if(e){e.value=edV(it);edW(e)}};
+const edNum=v=>{v=v.replace(/\./g,',').replace(/[^\d,]/g,'');const[a,...b]=v.split(',');return(b.length?(a||'0')+','+b.join('').slice(0,2):a).slice(0,7)};
+function drawL(){const l=$('#ed-l');if(!l)return;l.innerHTML=U.ed.items.map((it,j)=>`<div class="ed"><span>${esc(food(it).n)}<br><small class="dim" id="ek${j}">${ekT(it)}</small></span><span class="stp"><button data-a="step" data-x="${j},-1" aria-label="Menos">−</button><label class="num"><input id="eg${j}" data-g="${j}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" style="width:${edV(it).length+.4}ch" value="${edV(it)}" aria-label="${inP(it)?"Piezas":"Gramos"} de ${esc(food(it).n)}"><span aria-hidden="true">${inP(it)?'ud':'g'}</span></label><button data-a="step" data-x="${j},1" aria-label="Más">+</button></span><button class="ic" style="width:40px" data-a="del" data-x="${j}" aria-label="Quitar ${esc(food(it).n)}">${X}</button></div>`).join('')||'<p class="dim" style="padding:18px 0">Todavía no hay alimentos. Añade el primero.</p>';edT()}
+const ekT=it=>`${n0(mac([it])[0])} kcal`;
 function edT(){const e=$('#ed-t');if(!e)return;const v=vals(e);e.innerHTML=totals(mac(U.ed.items),U.ed.x==='ext'?null:planM(pd(U.ed.k),U.ed.x));if('kc'in v)play(e,v)}
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function openPick(){pick.innerHTML=`<div class="top"><div class="row sp"><h2>Añadir</h2><button class="ic" data-a="pclose" aria-label="Cerrar">${X}</button></div><input class="fld" id="q" type="search" placeholder="Busca un alimento o plato" aria-label="Buscar" autocomplete="off" style="margin-top:4px"></div><div class="bd" id="pl"></div><div class="ft"><button class="b" data-a="newF">Crear alimento</button></div>`;pick.showModal();drawP('')}
@@ -181,8 +183,10 @@ function setMeal(k,s,m,msg){const prev=S.days[k]?.meals?.[s];const D=day(k);if(m
 // Saltar guarda la versión editada (p) para recuperarla al deshacer el salto
 const salto=(k,s)=>{const m=meals(k)[s],p=m?.s==='log'?m:m?.p;return{s:'skip',items:[],t:Date.now(),...(p?{p}:{})}};
 function unskip(k,i){const[s,n]=SLOT[i],p=meals(k)[s]?.p;setMeal(k,s,p||null,p?`${n}: vuelve tu versión editada`:n+': pendiente')}
+// Elegir «Original» se guarda con el día, para que siga así al cerrar la app
+const isO=(k,s)=>!!S.days[k]?.o?.[s],setO=(k,s,v)=>{const D=day(k);if(v)(D.o??={})[s]=1;else if(D.o)delete D.o[s]};
 const clean=x=>x.map(({f,n,m,g})=>m?{n,m,g}:{f,g});
-function ok(i){const k=sheet.open&&U.open?U.open.k:U.date,[s,n]=SLOT[i],ad=adapt(k,i),use=ad&&!U.orig[k+s],ds=use?ad.ds:plan(pd(k),i),items=clean(flat(ds)),t=mac(items);
+function ok(i){const k=sheet.open&&U.open?U.open.k:U.date,[s,n]=SLOT[i],ad=adapt(k,i),use=ad&&!isO(k,s),ds=use?ad.ds:plan(pd(k),i),items=clean(flat(ds)),t=mac(items);
   setMeal(k,s,{s:'ok',items,...(use?{ds:ds.map(d=>({n:d.n,...(d.id?{id:d.id}:{}),...(d.nu?{nu:1}:{}),items:d.items.map(({f,g,o})=>({f,g,o}))}))}:{}),t:Date.now()},`${n}: ${n0(t[0])} kcal`)}
 
 /* ---------- compra ---------- */
@@ -269,19 +273,24 @@ function render(){for(const t of['dia','compra']){const b=$('#t-'+t);if(U.tab===
     last={tab:'dia',date:k,st,v:vals(app)}}
   else{if(!$('#buy')){app.innerHTML=vCompra();initW()}drawBuy();if(newTab)rise(app.querySelectorAll('.wh,.buy'),22);last.tab='compra'}}
 const A={tab(x){U.tab=x;render();scrollTo(0,0)},date(x){U.date=x;render()},go(x){U.date=add(U.date,+x);render()},meal:x=>openMeal(+x),ok:x=>ok(+x),edit:x=>openEd(x==='ext'?x:+x),cfg:openCfg,ghon:()=>ghOn(),ghoff(){GH.key=GH.st='';clearTimeout(GH.t);try{localStorage.removeItem(GH.k)}catch{}openCfgR()},pdf:bajaPDF,close:()=>shut(sheet),pclose:()=>shut(pick),
-  orig(x){const s=U.open.k+SLOT[U.open.i][0],o=x==='1';if(!!U.orig[s]===o)return;U.orig[s]=o;const b=sheet.querySelector('.bd').scrollTop,v=vals(sheet);drawMeal();sheet.querySelector('.bd').scrollTop=b;play(sheet,v);
+  orig(x){const{k}=U.open,s=SLOT[U.open.i][0],o=x==='1';if(isO(k,s)===o)return;setO(k,s,o);save(k);const b=sheet.querySelector('.bd').scrollTop,v=vals(sheet);drawMeal();sheet.querySelector('.bd').scrollTop=b;play(sheet,v);
     an(sheet.querySelector('.sl'),[{transform:`translateX(${o?0:100}%)`},{transform:`translateX(${o?100:0}%)`}],{duration:280});sheet.querySelectorAll('.ing .x').forEach((e,j)=>pop(e,.7,{delay:j*40}));render()},
-  clear(x){setMeal(U.open.k,SLOT[x][0],null,'Registro borrado')},skip(x){const k=U.ed?.k||(sheet.open&&U.open?.k)||U.date,i=+(x??U.ed.x);setMeal(k,SLOT[i][0],salto(k,SLOT[i][0]),SLOT[i][1]+': saltada')},noskip(x){unskip(U.open.k,+x)},revert(x){const{k}=U.open,[s,n]=SLOT[x];U.orig[k+s]=true;setMeal(k,s,null,n+': menú original')},
+  clear(x){setMeal(U.open.k,SLOT[x][0],null,'Registro borrado')},skip(x){const k=U.ed?.k||(sheet.open&&U.open?.k)||U.date,i=+(x??U.ed.x);setMeal(k,SLOT[i][0],salto(k,SLOT[i][0]),SLOT[i][1]+': saltada')},noskip(x){unskip(U.open.k,+x)},revert(x){const{k}=U.open,[s,n]=SLOT[x],D=day(k),prev=D.meals[s],pinta=()=>{save(k);if(sheet.open&&U.open)drawMeal();render()};delete D.meals[s];setO(k,s,1);pinta();toast(n+': original',()=>{const D=day(k);D.meals[s]=prev;setO(k,s,0);pinta()})},
   add:openPick,del(x){const L=U.ed.items,it=L[+x],e=$('#eg'+x)?.closest('.ed'),go=()=>{const q=L.indexOf(it);if(q>=0){L.splice(q,1);if(U.ed)drawL()}};const n=an(e,[{height:e.offsetHeight+'px',opacity:1,overflow:'hidden'},{height:0,opacity:0,padding:0,overflow:'hidden',transform:'translateX(24px)'}],{duration:200});if(n)n.onfinish=go;else go()},mul(x){U.ed.items.forEach(i=>i.g=Math.round(i.g*x*10)/10);drawL();document.querySelectorAll('.stp input').forEach((e,j)=>pop(e,x>1?.75:1.25,{delay:j*25}))},empty(){U.ed.items=[];drawL()},
-  step(x){const[j,d]=x.split(',').map(Number),it=U.ed.items[j],s=inP(it)?PIECE[it.f]:it.g<30||(it.g===30&&d<0)?1:10;it.g=Math.max(0,Math.round(it.g+d*s));$('#eg'+j).value=edV(it);an($('#eg'+j),[{transform:`translateY(${d*7}px)`,opacity:.3},{transform:'none',opacity:1}],{duration:160});$('#ek'+j).textContent=ekT(it);edT()},
-  saveEd(){const e=U.ed,items=clean(e.items.filter(x=>x.g>0)),t=mac(items);if(e.x==='ext')return setMeal(e.k,'ext',items.length?{s:'log',items,t:Date.now()}:null,items.length?`Añadido: ${n0(t[0])} kcal`:'Sin extras');if(!items.length)return A.skip();setMeal(e.k,e.s,{s:'log',items,t:Date.now()},`${SLOT[e.x][1]}: ${n0(t[0])} kcal`)},
+  step(x){const[j,d]=x.split(',').map(Number),it=U.ed.items[j],s=inP(it)?PIECE[it.f]:it.g<30||(it.g===30&&d<0)?1:10;it.g=Math.max(0,Math.round(it.g+d*s));edPon(j,it);an($('#eg'+j),[{transform:`translateY(${d*7}px)`,opacity:.3},{transform:'none',opacity:1}],{duration:160});$('#ek'+j).textContent=ekT(it);edT()},
+  saveEd(){const e=U.ed,items=clean(e.items.filter(x=>x.g>0)),t=mac(items);if(e.x==='ext')return setMeal(e.k,'ext',items.length?{s:'log',items,t:Date.now()}:null,items.length?`Añadido: ${n0(t[0])} kcal`:'Sin extras');if(!items.length)return A.skip();setO(e.k,e.s,0);setMeal(e.k,e.s,{s:'log',items,t:Date.now()},`${SLOT[e.x][1]}: ${n0(t[0])} kcal`)},
   pickF(x){put({f:x,g:FOODS[x].u||100});shut(pick)},pickC(x){const c=S.set.foods[x];put({n:c.n,m:[...c.m],g:100});shut(pick)},pickD(x){Object.entries(DISH[x].i).forEach(([f,g])=>U.ed.items.push({f,g}));drawL();inRow(Object.keys(DISH[x].i).length);shut(pick)},
   newF,mkF(){const v=i=>Math.max(0,parseFloat(String($('#'+i).value).replace(',','.'))||0),n=$('#nn').value.trim();if(!n){$('#nn').focus();return}const p=v('n1'),c=v('n2'),f=v('n3'),m=[v('n0')||p*4+c*4+f*9,p,c,f];(S.set.foods??=[]).push({n,m});save('ajustes');put({n,m:[...m],g:100});shut(pick)},
   foto:()=>$('#foto').click(),stop:()=>ai?.ctl?.abort(),undo(){const u=undo;undo=null;clearTimeout(tt);hideT();u?.()},
   tick(x){const t=shop().tick;t[x]?delete t[x]:t[x]=1;save('ajustes');sync()},untick(){shop().tick={};save('ajustes');sync()},whl(x){const[j,i]=x.split(',');document.querySelector(`[data-w="${j}"]`).scrollTo({top:i*44,behavior:'smooth'})},
   copy(){navigator.clipboard.writeText(list().map(x=>`${x.n}: ${qty(x)}`).join('\n')).then(()=>toast('Lista copiada'),()=>toast('No se ha podido copiar'))}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a]?.(b.dataset.x);else if(e.target===sheet)shut(sheet);else if(e.target===pick)shut(pick)});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset.g){const j=+t.dataset.g,it=U.ed.items[j];it.g=Math.max(0,parseFloat(t.value)||0)*(inP(it)?PIECE[it.f]:1);$('#ek'+j).textContent=ekT(it);edT()}else if(t.id==='q')drawP(t.value)});
+// Al tocar una cantidad, lo primero que se escribe sustituye al número anterior
+document.addEventListener('focusin',e=>{const t=e.target;if(t.dataset.g){t.dataset.nuevo=1;t.select()}});
+document.addEventListener('beforeinput',e=>{const t=e.target;if(!t.dataset?.g||!t.dataset.nuevo)return;delete t.dataset.nuevo;if(e.inputType.startsWith('insert')&&e.data!=null){e.preventDefault();t.value=e.data;t.dispatchEvent(new Event('input',{bubbles:true}))}});
+document.addEventListener('focusout',e=>{const t=e.target;if(t.dataset.g&&U.ed?.items[+t.dataset.g])edPon(+t.dataset.g,U.ed.items[+t.dataset.g])});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.g)e.target.blur()});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.g){const j=+t.dataset.g,it=U.ed.items[j],v=edNum(t.value);if(v!==t.value)t.value=v;edW(t);if(!v)return;it.g=(parseFloat(v.replace(',','.'))||0)*(inP(it)?PIECE[it.f]:1);$('#ek'+j).textContent=ekT(it);edT()}else if(t.id==='q')drawP(t.value)});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.t&&t.value){S.set.times=SLOT.map((_,i)=>time(i));S.set.times[+t.dataset.t]=t.value;save('ajustes');render()}else if(t.id==='foto'){photo(t.files[0]);t.value=''}});
 sheet.addEventListener('close',()=>{ai?.ctl?.abort();document.body.append(tEl);U.open=U.ed=null;ai=null});
 for(const d of[sheet,pick]){d.addEventListener('cancel',e=>{if(e.target!==d)return;e.preventDefault();shut(d)});let y0=null,t0,dy=0; // arrastrar la cabecera hacia abajo cierra
@@ -322,8 +331,8 @@ for(const d of[sheet,pick]){d.addEventListener('cancel',e=>{if(e.target!==d)retu
 addEventListener('resize',pillTo);
 let shown=today(),sig='';setInterval(()=>{const t=today();if(t!==shown){if(U.date===shown)U.date=t;shown=t}const s=t+nowI(t)+SLOT.map((_,j)=>nowM()<mins(time(j))+120);if(s!==sig){sig=s;if(U.tab==='dia')render()}},15000);
 
-const start=d=>{if(d?.tab){U.tab=d.tab;U.date=d.date;U.orig=d.orig||{}}render();const sp=$('#splash');if(sp)requestAnimationFrame(()=>{sp.classList.add('fuera');dispatchEvent(new Event('lista'));setTimeout(()=>sp.remove(),260)});if(d?.ed){U.ed=d.ed;drawEd();sheet.showModal()}};
-const hot=window.claude?.hot;hot?.snapshot?.(()=>({tab:U.tab,date:U.date===today()?undefined:U.date,orig:U.orig,ed:U.ed}));
+const start=d=>{if(d?.tab){U.tab=d.tab;U.date=d.date}render();const sp=$('#splash');if(sp)requestAnimationFrame(()=>{sp.classList.add('fuera');dispatchEvent(new Event('lista'));setTimeout(()=>sp.remove(),260)});if(d?.ed){U.ed=d.ed;drawEd();sheet.showModal()}};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({tab:U.tab,date:U.date===today()?undefined:U.date,ed:U.ed}));
 const boot=d=>start(d&&{...d,date:d.date||today()});if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 
 /* ---------- cuenta: guardado y Claude ---------- */
